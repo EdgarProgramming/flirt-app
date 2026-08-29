@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flirt-Assistent</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #121212;
+            color: #ffffff;
+            max-width: 500px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        h1 { text-align: center; font-size: 1.5rem; color: #ff4757; }
+        .card {
+            background: #1e1e1e;
+            padding: 15px;
+            border-radius: 12px;
+            margin-bottom: 15px;
+            border: 1px solid #333;
+        }
+        label { font-size: 0.9rem; color: #aaa; display: block; margin-bottom: 5px; }
+        input[type="text"], input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            background: #2a2a2a;
+            border: 1px solid #444;
+            color: #fff;
+            border-radius: 8px;
+            box-sizing: border-box;
+            margin-bottom: 10px;
+        }
+        button {
+            width: 100%;
+            background: #ff4757;
+            color: white;
+            border: none;
+            padding: 12px;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+        button:disabled { background: #555; }
+        .option-box {
+            background: #2a2a2a;
+            border-radius: 8px;
+            padding: 12px;
+            margin-top: 10px;
+            position: relative;
+        }
+        .copy-btn {
+            background: #2ed573;
+            padding: 10px 14px;
+            font-size: 0.9rem;
+            margin-top: 10px;
+            width: 100%;
+            border: none;
+            border-radius: 6px;
+            color: #000;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        #preview { max-width: 100%; border-radius: 8px; display: none; margin-top: 10px; }
+        #loading { display: none; text-align: center; color: #ffa502; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <h1>🔥 Flirt-Assistent</h1>
+
+    <div class="card">
+        <label for="apiKey">Google AI Studio API Key:</label>
+        <input type="text" id="apiKey" placeholder="AIzaSy..." />
+
+        <label for="imageInput">Chat-Screenshot auswählen:</label>
+        <input type="file" id="imageInput" accept="image/*" />
+        <img id="preview" alt="Vorschau" />
+        
+        <button id="generateBtn" onclick="generateReplies()">Anmachsprüche generieren</button>
+        <div id="loading">Analysiere Screenshot... ⏳</div>
+    </div>
+
+    <div id="results"></div>
+
+    <script>
+        const systemPrompt = `Du bist ein charmanter, selbstbewusster und sehr flirtiger Flirt-Assistent. 
+Analysiere den Chat-Screenshot und erstelle 3 ANTWORTEN ODER ANMACHSPRÜCHE, die direkt als Antwort auf die letzte Nachricht passen.
+Tonalität: Selbstbewusst, frech, verspielt, knisternd, sehr flirtig. 
+Antworte DIREKT mit den 3 Optionen, jeweils getrennt durch eine neue Zeile, ohne Einleitungen.
+Format:
+Option 1: [Text]
+Option 2: [Text]
+Option 3: [Text]`;
+
+        const imageInput = document.getElementById('imageInput');
+        const preview = document.getElementById('preview');
+
+        imageInput.addEventListener('change', function() {
+            const file = this.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    preview.src = e.target.result;
+                    preview.style.display = 'block';
+                }
+                reader.readAsDataURL(file);
+            }
+        });
+
+        async function generateReplies() {
+            const apiKey = document.getElementById('apiKey').value.trim();
+            const file = imageInput.files[0];
+
+            if (!apiKey) { alert("Bitte gib deinen API-Key ein!"); return; }
+            if (!file) { alert("Bitte wähle ein Bild aus!"); return; }
+
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('generateBtn').disabled = true;
+            document.getElementById('results').innerHTML = '';
+
+            const base64Image = await window.toBase64(file);
+            const base64Data = base64Image.split(',')[1];
+
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{
+                    parts: [
+                        { text: systemPrompt },
+                        { inline_data: { mime_type: file.type, data: base64Data } }
+                    ]
+                }]
+            };
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+                
+                if (data.candidates && data.candidates[0].content.parts[0].text) {
+                    const replyText = data.candidates[0].content.parts[0].text;
+                    displayResults(replyText);
+                } else {
+                    alert("Fehler bei der Antwort-Generierung. Prüfe deinen API-Key.");
+                }
+            } catch (err) {
+                alert("Fehler: " + err.message);
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('generateBtn').disabled = false;
+            }
+        }
+
+        function displayResults(text) {
+            const resultsDiv = document.getElementById('results');
+            const lines = text.split('\n').filter(line => line.trim() !== '');
+
+            lines.forEach((line) => {
+                const cleanText = line.replace(/^Option \d+:\s*/i, '').trim();
+                if(!cleanText) return;
+
+                const box = document.createElement('div');
+                box.className = 'option-box';
+                
+                const textDiv = document.createElement('div');
+                textDiv.innerText = cleanText;
+
+                const copyBtn = document.createElement('button');
+                copyBtn.className = 'copy-btn';
+                copyBtn.innerText = '📋 Spruch kopieren';
+                copyBtn.onclick = function() {
+                    copyToClipboard(cleanText, copyBtn);
+                };
+
+                box.appendChild(textDiv);
+                box.appendChild(copyBtn);
+                resultsDiv.appendChild(box);
+            });
+        }
+
+        // Handy-kompatible Kopier-Funktion
+        function copyToClipboard(text, btn) {
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(() => {
+                    showCopiedFeedback(btn);
+                }).catch(() => {
+                    fallbackCopyTextToClipboard(text, btn);
+                });
+            } else {
+                fallbackCopyTextToClipboard(text, btn);
+            }
+        }
+
+        function fallbackCopyTextToClipboard(text, btn) {
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            textArea.style.top = "0";
+            textArea.style.left = "0";
+            textArea.style.position = "fixed";
+            textArea.style.opacity = "0";
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+
+            try {
+                document.execCommand('copy');
+                showCopiedFeedback(btn);
+            } catch (err) {
+                alert('Kopieren fehlgeschlagen. Bitte Spruch manuell markieren.');
+            }
+
+            document.body.removeChild(textArea);
+        }
+
+        function showCopiedFeedback(btn) {
+            btn.innerText = "✅ In Zwischenablage kopiert!";
+            btn.style.background = "#70a1ff";
+            btn.style.color = "#fff";
+            setTimeout(() => {
+                btn.innerText = "📋 Spruch kopieren";
+                btn.style.background = "#2ed573";
+                btn.style.color = "#000";
+            }, 2000);
+        }
+
+        window.toBase64 = file => new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = error => reject(error);
+        });
+    </script>
+</body>
+</html>
